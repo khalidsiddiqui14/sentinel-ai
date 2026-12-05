@@ -24,3 +24,9 @@ htmlcov/
 
 # OS
 .DS_Store
+# Database - local only, never push
+sentinel_ai.db
+*.db
+*.sqlite3
+chroma_db/
+frontend/dist/
