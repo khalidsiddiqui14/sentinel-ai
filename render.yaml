@@ -1,6 +1,3 @@
-cd ~/Desktop/sentinel-ai
-rm render.yaml
-cat > render.yaml << 'EOF'
 services:
     - type: web
     name: sentinel-ai-backend
@@ -14,5 +11,3 @@ services:
         value: sqlite:///./sentinel_ai.db
             - key: SECRET_KEY
         sync: false
-EOF
-cat render.yaml
