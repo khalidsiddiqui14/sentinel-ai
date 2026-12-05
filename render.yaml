@@ -1,4 +1,5 @@
 cd ~/Desktop/sentinel-ai
+rm render.yaml
 cat > render.yaml << 'EOF'
 services:
     - type: web
