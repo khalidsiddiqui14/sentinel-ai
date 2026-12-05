@@ -1,0 +1,17 @@
+cd ~/Desktop/sentinel-ai
+cat > render.yaml << 'EOF'
+services:
+    - type: web
+    name: sentinel-ai-backend
+    env: python
+    region: singapore
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+            - key: DATABASE_URL
+        value: sqlite:///./sentinel_ai.db
+            - key: SECRET_KEY
+        sync: false
+EOF
+cat render.yaml
