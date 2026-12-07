@@ -1,12 +1,17 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
+import os
 
 from app.core.database import get_db
+from app.core.dependencies import get_current_user
 from app.core.security import hash_password, verify_password, create_access_token
 from app.models.user import User
 from app.schemas.user import UserCreate, UserResponse, UserLogin, TokenResponse
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+# FIX: Admin sirf ye email wala banega, baaki sab User - chahe pehla ho ya 100wa
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "admin@sentinel.ai")
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
@@ -17,11 +22,14 @@ def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
     if existing_user:
         raise HTTPException(status_code=409, detail="Username or email already exists")
 
-    # Pehla user Admin banega, baaki sab User - taaki pehle se hi ek Admin ho
-    users_count = db.query(User).count()
-    role = "admin" if users_count == 0 else "user"
+    # FIX: Pehle wala logic hata diya - ab sirf ADMIN_EMAIL wala Admin banega
+    # Agar pehle se koi Admin hai to bhi naya user User hi banega
+    admin_exists = db.query(User).filter(User.role == "admin").first()
+    if user_data.email.lower() == ADMIN_EMAIL.lower() and not admin_exists:
+        role = "admin"
+    else:
+        role = "user"
 
-    # full_name / name dono handle karo - Frontend se jo bhi aaye
     full_name = getattr(user_data, "full_name", None) or getattr(user_data, "name", None) or ""
 
     new_user = User(
@@ -30,7 +38,7 @@ def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
         hashed_password=hash_password(user_data.password),
         full_name=full_name,
         role=role,
-        is_active=1,
+        is_active=True,  # FIX: 1 nahi, True kar diya
     )
 
     db.add(new_user)
@@ -49,7 +57,6 @@ def login_user(user_data: UserLogin, db: Session = Depends(get_db)):
     if getattr(user, "is_active", 1) == 0:
         raise HTTPException(status_code=403, detail="Your account is blocked by Admin. Contact admin.")
 
-    # Token me role bhi daal diya - taaki har request me pata chale Admin hai ya User
     access_token = create_access_token({"sub": str(user.id), "role": user.role, "email": user.email})
 
     return {
@@ -63,8 +70,6 @@ def login_user(user_data: UserLogin, db: Session = Depends(get_db)):
     }
 
 @router.get("/me", response_model=UserResponse)
-def get_current_user_info(db: Session = Depends(get_db)):
-    # Frontend isse check karega ki kaun login hai - Admin ya User
-    # NOTE: Yaha tumhara get_current_user dependency use karo agar hai
-    # Agar nahi hai to isko aise hi rehne do, main App.jsx me localStorage se role lunga
-    return {"message": "Use /auth/login response role"}
+def get_current_user_info(current_user: User = Depends(get_current_user)):
+    # FIX: Pehle ye galat dict return kar raha tha, ab sahi user dega
+    return current_user

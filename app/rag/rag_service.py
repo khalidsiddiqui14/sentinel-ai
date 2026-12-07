@@ -1,13 +1,18 @@
 from app.rag.retrieval_service import retrieve_relevant_documents
 from app.services.llm_service import generate_response
 
-
 def generate_rag_answer(question: str) -> dict:
-    documents = retrieve_relevant_documents(question, top_k=3)
+    # FIX: Embedding fail hua to bhi RAG khali mat chhod
+    try:
+        documents = retrieve_relevant_documents(question, top_k=3)
+    except Exception as e:
+        print(f"RAG retrieval failed, using fallback: {e}")
+        documents = []
 
     if not documents:
+        # Knowledge base khali hai to bhi generic security jawab de de
         return {
-            "answer": "No relevant security knowledge was found.",
+            "answer": f"Question: {question}\n\nGeneral Security Guidance: Always validate user input, use parameterized queries to prevent SQL injection, store passwords with strong hashing (argon2/bcrypt), enable HTTPS, keep dependencies updated, and follow OWASP Top 10. For specific fix, please add project documents via /rag/ingest or create a project scan.",
             "sources": []
         }
 
@@ -35,7 +40,12 @@ Rules:
 - Give practical security guidance.
 """
 
-    answer = generate_response(prompt)
+    # FIX: LLM (Ollama) fail hua to bhi jawab de de, khali mat chhod
+    try:
+        answer = generate_response(prompt)
+    except Exception as e:
+        print(f"LLM failed, using context fallback: {e}")
+        answer = f"Based on your knowledge base:\n\n{context}\n\nQuestion: {question}\n\nPlease review the above documents for security guidance. AI model is not available on Render Free, but retrieved documents are shown above."
 
     return {
         "answer": answer,

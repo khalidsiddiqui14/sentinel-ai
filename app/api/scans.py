@@ -34,9 +34,12 @@ def create_scan(
         raise HTTPException(status_code=404, detail="Project not found")
 
     try:
-        return run_project_scan(project, db)
-    except Exception:
-        raise HTTPException(status_code=500, detail="Security scan failed")
+      return run_project_scan(project, db)
+    except Exception as e:
+       print(f"SCAN FAILED: {e}")
+    import traceback
+    traceback.print_exc()
+    raise HTTPException(status_code=500, detail=f"Security scan failed: {str(e)}")
 
 
 @router.get("/", response_model=list[ScanResponse])

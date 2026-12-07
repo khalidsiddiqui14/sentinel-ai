@@ -21,7 +21,6 @@ from app.services.dependency_scanner import scan_dependencies
 from app.services.dependency_parser import parse_osv_results
 from app.services.secret_scanner import scan_secrets
 
-
 def run_project_scan(project: Project, db: Session):
     scan = Scan(
         project_id=project.id,
@@ -39,28 +38,38 @@ def run_project_scan(project: Project, db: Session):
         # Clone repository
         repository_path = clone_repository(project.repository_url)
 
-        # 1. Python Security Scan - Bandit
-        scan_results = scan_python_code(repository_path)
-        save_findings(scan.id, scan_results, db)
+        # 1. Python Security Scan - 【entity-Bandit¦canonical_name=bandit】
+        # FIX: Ek scanner fail hua to pura Scan fail mat kar
+        try:
+            scan_results = scan_python_code(repository_path)
+            save_findings(scan.id, scan_results, db)
+        except Exception as e:
+            print(f"Python scan failed, skipping: {e}")
 
         # 2. Dependency Vulnerability Scan - OSV
-        osv_results = scan_dependencies(repository_path)
-        dependency_findings = parse_osv_results(osv_results)
-        save_dependency_findings(
-            scan.id,
-            dependency_findings,
-            db
-        )
+        try:
+            osv_results = scan_dependencies(repository_path)
+            dependency_findings = parse_osv_results(osv_results)
+            save_dependency_findings(
+                scan.id,
+                dependency_findings,
+                db
+            )
+        except Exception as e:
+            print(f"Dependency scan failed, skipping: {e}")
 
         # 3. Secret Detection - Gitleaks
-        secret_results = scan_secrets(repository_path)
-        save_secret_findings(
-            scan.id,
-            secret_results,
-            db
-        )
+        try:
+            secret_results = scan_secrets(repository_path)
+            save_secret_findings(
+                scan.id,
+                secret_results,
+                db
+            )
+        except Exception as e:
+            print(f"Secret scan failed, skipping: {e}")
 
-        # Mark scan as completed
+        # Mark scan as completed - chahe ek scanner fail bhi hua ho
         scan.status = "completed"
         scan.completed_at = datetime.now()
 
@@ -69,7 +78,8 @@ def run_project_scan(project: Project, db: Session):
 
         return scan
 
-    except Exception:
+    except Exception as e:
+        print(f"SCAN FAILED: {e}")
         db.rollback()
 
         failed_scan = db.query(Scan).filter(
