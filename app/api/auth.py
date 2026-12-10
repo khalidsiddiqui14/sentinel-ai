@@ -10,7 +10,7 @@ from app.schemas.user import UserCreate, UserResponse, UserLogin, TokenResponse
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
-# FIX: Admin sirf ye email wala banega, baaki sab User - chahe pehla ho ya 100wa
+# FIX: Admin sirf ye ek email wala banega, baaki sab hamesha User
 ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "admin@sentinel.ai")
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
@@ -22,10 +22,11 @@ def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
     if existing_user:
         raise HTTPException(status_code=409, detail="Username or email already exists")
 
-    # FIX: Pehle wala logic hata diya - ab sirf ADMIN_EMAIL wala Admin banega
-    # Agar pehle se koi Admin hai to bhi naya user User hi banega
+    # FIX: FINAL LOGIC - Koi bhi Frontend se role bheje, hum ignore karenge
+    # Sirf ADMIN_EMAIL wala hi Admin banega, baaki 100% User
+    # Aur agar Admin pehle se hai to admin@sentinel.ai wala bhi User banega
     admin_exists = db.query(User).filter(User.role == "admin").first()
-    if user_data.email.lower() == ADMIN_EMAIL.lower() and not admin_exists:
+    if user_data.email.lower().strip() == ADMIN_EMAIL.lower() and not admin_exists:
         role = "admin"
     else:
         role = "user"
@@ -37,8 +38,8 @@ def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
         email=user_data.email,
         hashed_password=hash_password(user_data.password),
         full_name=full_name,
-        role=role,
-        is_active=True,  # FIX: 1 nahi, True kar diya
+        role=role,  # Frontend ka role yaha kabhi use nahi hoga
+        is_active=True,
     )
 
     db.add(new_user)
@@ -71,5 +72,4 @@ def login_user(user_data: UserLogin, db: Session = Depends(get_db)):
 
 @router.get("/me", response_model=UserResponse)
 def get_current_user_info(current_user: User = Depends(get_current_user)):
-    # FIX: Pehle ye galat dict return kar raha tha, ab sahi user dega
     return current_user
