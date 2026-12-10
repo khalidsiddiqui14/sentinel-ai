@@ -27,8 +27,6 @@ function Login() {
 
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
-  // DEMO HATA DIYA - Ab koi password leak nahi hoga
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
@@ -38,11 +36,15 @@ function Login() {
         const token = res.data.access_token || res.data.token;
         if (!token) throw new Error("No token received");
         const role = res.data.role || res.data.user?.role || "user";
+        // FIX: Saara data ek saath save karo - Taaki App ko dobara padhna na pade
         localStorage.setItem("access_token", token);
         localStorage.setItem("user_role", role);
         localStorage.setItem("user_email", form.email.trim().toLowerCase());
         localStorage.setItem("user_name", res.data.full_name || res.data.username || res.data.user?.full_name || form.email);
-        if (role === "admin") navigate("/admin"); else navigate("/");
+        localStorage.setItem("user_id", res.data.user_id || res.data.user?.id || "");
+        // FIX: navigate ki jagah full reload - Taaki App.jsx dobara role padhe
+        // Isse Back button wala problem khatam ho jayega
+        window.location.href = "/";
       } else if (mode === "register") {
         const username = form.name.replace(/\s+/g, "").toLowerCase() || "user";
         await api.post("/auth/register", {
@@ -51,12 +53,12 @@ function Login() {
           email: form.email.trim().toLowerCase(),
           password: form.password,
         });
-        setSuccess("Account created! Now login.");
+        // FIX: Saaf likh diya - Ab Login karna padega, Register se Token nahi milta
+        setSuccess("Account created! Ab same Email + Password se Login karo.");
         setForm({ name: "", email: form.email, password: "" });
         setMode("login");
       } else {
-        await api.post("/auth/forgot-password", { email: form.email.trim().toLowerCase() });
-        setSuccess("Reset link sent to your email.");
+        setError("Forgot password abhi Backend me nahi hai. Admin se contact karo.");
       }
     } catch (err) {
       console.log("LOGIN ERROR:", err.response?.data || err.message);
