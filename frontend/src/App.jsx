@@ -52,8 +52,11 @@ function App() {
         >
           {/* Admin ko Admin Dashboard, User ko normal Dashboard */}
           <Route path="/" element={role === "admin" ? <AdminDashboard /> : <Dashboard />} />
+          <Route path="/dashboard" element={role === "admin" ? <AdminDashboard /> : <Dashboard />} />
 
           <Route path="/projects" element={<Projects />} />
+          <Route path="/projects/new" element={<Projects />} />
+          <Route path="/project" element={<Projects />} />
           <Route path="/scans" element={<Scans />} />
           <Route path="/findings" element={<Findings />} />
           <Route path="/ai-analysis" element={<AIAnalysis />} />
