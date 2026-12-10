@@ -13,8 +13,12 @@ from app.api.agents import router as agents_router
 from app.api.agent_reports import router as agent_reports_router
 from app.api.findings import router as findings_router
 
-# DB tables bana de - Render pe har baar kaam aayega
-init_db()
+# DB tables bana de - Error aaye to bhi Backend crash na ho
+try:
+    init_db()
+    print("✅ DB init done")
+except Exception as e:
+    print(f"⚠️ DB init warning: {e} - Backend phir bhi chalega")
 
 app = FastAPI(
     title="SentinelAI",
@@ -35,6 +39,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["*"],
 )
 
 app.include_router(auth_router)
@@ -52,9 +57,24 @@ app.include_router(findings_router)
 def root():
     return {
         "message": "Welcome to SentinelAI",
-        "status": "running"
+        "status": "running",
+        "routes": {
+            "auth": "/auth/login, /auth/register",
+            "projects": "/projects/",
+            "scans": "/scans/",
+            "dashboard": "/dashboard/",
+            "ai_analysis": "/ai-analysis/",
+            "rag": "/rag/",
+            "agents": "/agents/",
+            "agent_reports": "/agent-reports/",
+            "findings": "/findings/"
+        }
     }
 
 @app.get("/health")
 def health_check():
+    return {"status": "healthy"}
+
+@app.get("/api/health")
+def api_health_check():
     return {"status": "healthy"}

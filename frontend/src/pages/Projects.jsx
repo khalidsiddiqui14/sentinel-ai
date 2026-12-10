@@ -37,6 +37,16 @@ function Projects() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  const getErrorMessage = (err) => {
+    const detail = err.response?.data?.detail;
+    if (Array.isArray(detail)) return detail.map((d) => d.msg || JSON.stringify(d)).join(", ");
+    if (typeof detail === "object" && detail !== null) return JSON.stringify(detail);
+    if (typeof detail === "string") return detail;
+    if (err.response?.status === 404) return "API Not Found - Backend me /projects/ route check karo";
+    if (err.code === "ERR_NETWORK") return "Backend not reachable - 50 sec wait karke Refresh dabao";
+    return "Unable to save project. Please try again.";
+  };
+
   const fetchProjects = async () => {
     try {
       setLoading(true);
@@ -50,10 +60,7 @@ function Projects() {
 
       setProjects(projectList);
     } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-          "Unable to load projects. Please try again."
-      );
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -90,21 +97,25 @@ function Projects() {
       setError("");
       setMessage("");
 
+      const payload = {
+        name: formData.name.trim(),
+        repository_url: formData.repository_url.trim(),
+        description: `Security scan for ${formData.name.trim()}`,
+      };
+
       if (editingProject) {
-        await updateProject(editingProject.id, formData);
+        await updateProject(editingProject.id, payload);
         setMessage("Project updated successfully.");
       } else {
-        await createProject(formData);
+        await createProject(payload);
         setMessage("Project created successfully.");
       }
 
       resetForm();
       await fetchProjects();
     } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-          "Unable to save project. Please try again."
-      );
+      console.log("PROJECT ERROR:", err.response?.data);
+      setError(getErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -142,10 +153,7 @@ function Projects() {
 
       setMessage("Project deleted successfully.");
     } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-          "Unable to delete project. Please try again."
-      );
+      setError(getErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -275,7 +283,7 @@ function Projects() {
 
             <div>
               <label className="mb-2 block text-sm font-medium text-slate-300">
-                GitHub Repository URL
+                【entity-GitHub¦canonical_name=GitHub】 Repository URL
               </label>
 
               <div className="flex items-center gap-3 rounded-lg border border-slate-700 bg-[#0b1120] px-4 focus-within:border-blue-500">

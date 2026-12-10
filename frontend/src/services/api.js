@@ -3,13 +3,14 @@ import axios from "axios";
 const api = axios.create({
   baseURL:
     import.meta.env.VITE_API_BASE_URL ||
-    "http://127.0.0.1:8000",
+    "https://sentinel-ai-backend-a510.onrender.com",
 
   headers: {
     "Content-Type": "application/json",
   },
 
-  timeout: 30000,
+  // Render Free ko jagane me 50 sec lagta hai, isliye 120 sec rakha hai
+  timeout: 120000,
 });
 
 // Attach JWT token to requests
@@ -30,10 +31,14 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem("access_token");
-
-      if (window.location.pathname !== "/login") {
+    // Sirf tab logout karo jab sach me token galat ho, har 401 pe nahi
+    // Agar login page pe hi hai to redirect mat karo - loop ho jayega
+    if (error.response?.status === 401 && window.location.pathname !== "/login") {
+      // Check karo ki ye login request to nahi hai - login me 401 aana normal hai (wrong password)
+      const isAuthRequest = error.config?.url?.includes("/auth/login") || error.config?.url?.includes("/auth/register");
+      if (!isAuthRequest) {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("user_role");
         window.location.href = "/login";
       }
     }
