@@ -8,7 +8,7 @@ function MainLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#0b1120]">
+    <div className="min-h-screen bg-[#0A0A0A] text-white">
       <Sidebar
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
@@ -19,7 +19,7 @@ function MainLayout() {
           onMenuClick={() => setSidebarOpen(true)}
         />
 
-        <main className="min-h-[calc(100vh-64px)] p-4 sm:p-6 lg:p-8">
+        <main className="min-h-[calc(100vh-64px)] p-4 sm:p-6 lg:p-8 bg-[#0A0A0A]">
           <Outlet />
         </main>
       </div>
