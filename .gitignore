@@ -30,3 +30,4 @@ sentinel_ai.db
 *.sqlite3
 chroma_db/
 frontend/dist/
+bin/
