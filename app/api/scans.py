@@ -1,3 +1,4 @@
+import traceback
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
@@ -34,12 +35,14 @@ def create_scan(
         raise HTTPException(status_code=404, detail="Project not found")
 
     try:
-      return run_project_scan(project, db)
+        return run_project_scan(project, db)
     except Exception as e:
-       print(f"SCAN FAILED: {e}")
-    import traceback
-    traceback.print_exc()
-    raise HTTPException(status_code=500, detail=f"Security scan failed: {str(e)}")
+        print(f"SCAN FAILED: {e}")
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Security scan failed: {str(e)}"
+        )
 
 
 @router.get("/", response_model=list[ScanResponse])
@@ -72,9 +75,7 @@ def get_scan_history_count(
         .count()
     )
 
-    return {
-        "total_scans": total
-    }
+    return {"total_scans": total}
 
 
 @router.get("/{scan_id}", response_model=ScanResponse)
@@ -112,9 +113,7 @@ def get_scan_statistics(
     if not scan:
         raise HTTPException(status_code=404, detail="Scan not found")
 
-    findings = db.query(Finding).filter(
-        Finding.scan_id == scan_id
-    ).all()
+    findings = db.query(Finding).filter(Finding.scan_id == scan_id).all()
 
     return {
         "scan_id": scan_id,
@@ -146,14 +145,9 @@ def get_findings_count(
     if not scan:
         raise HTTPException(status_code=404, detail="Scan not found")
 
-    total = db.query(Finding).filter(
-        Finding.scan_id == scan_id
-    ).count()
+    total = db.query(Finding).filter(Finding.scan_id == scan_id).count()
 
-    return {
-        "scan_id": scan_id,
-        "total_findings": total
-    }
+    return {"scan_id": scan_id, "total_findings": total}
 
 
 @router.get("/{scan_id}/findings", response_model=list[FindingResponse])
@@ -176,24 +170,18 @@ def get_scan_findings(
     if not scan:
         raise HTTPException(status_code=404, detail="Scan not found")
 
-    query = db.query(Finding).filter(
-        Finding.scan_id == scan_id
-    )
+    query = db.query(Finding).filter(Finding.scan_id == scan_id)
 
     if severity:
         severity = severity.upper()
-
         if severity not in {"HIGH", "MEDIUM", "LOW", "CRITICAL", "UNKNOWN"}:
             raise HTTPException(status_code=400, detail="Invalid severity level")
-
         query = query.filter(Finding.severity == severity)
 
     if scanner_source:
         scanner_source = scanner_source.lower()
-
         if scanner_source not in {"bandit", "osv", "gitleaks"}:
             raise HTTPException(status_code=400, detail="Invalid scanner source")
-
         query = query.filter(Finding.scanner_source == scanner_source)
 
     return (
