@@ -3,20 +3,37 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from app.core.config import settings
 
-# FIX: SQLite ke liye alag, Postgres ke liye alag
-# Postgres me check_same_thread nahi chalta, isliye alag kiya
-if settings.DATABASE_URL.startswith("sqlite"):
+
+def _normalize_url(url: str) -> str:
+    # Render kabhi postgres:// deta hai, SQLAlchemy ko postgresql:// chahiye
+    if url.startswith("postgres://"):
+        return url.replace("postgres://", "postgresql://", 1)
+    return url
+
+
+DATABASE_URL = _normalize_url(settings.DATABASE_URL)
+
+if DATABASE_URL.startswith("sqlite"):
+    # Local development
     engine = create_engine(
-        settings.DATABASE_URL,
-        connect_args={"check_same_thread": False}
+        DATABASE_URL,
+        connect_args={"check_same_thread": False},
     )
 else:
-    engine = create_engine(settings.DATABASE_URL)
+    # Postgres (Render)
+    engine = create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True,      # sleep ke baad dead connection khud theek karega
+        pool_recycle=300,        # purane connections refresh
+        connect_args={"connect_timeout": 10},  # atakne ki jagah error dikhega
+    )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
+
 class Base(DeclarativeBase):
     pass
+
 
 def get_db():
     db = SessionLocal()
