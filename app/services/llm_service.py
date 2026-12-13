@@ -1,43 +1,61 @@
 import httpx
-import os
 
-OLLAMA_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-MODEL_NAME = os.getenv("OLLAMA_MODEL", "llama3.2:3b")
+from app.core.config import settings
 
-def generate_response(prompt: str) -> str:
-    # STEP 1: Pehle Ollama try kar (Local pe chalega)
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+
+
+def _groq(prompt: str, json_mode: bool) -> str:
+    payload = {
+        "model": settings.GROQ_MODEL,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.2,
+    }
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
+
     try:
-        response = httpx.post(
-            f"{OLLAMA_URL}/api/generate",
-            json={
-                "model": MODEL_NAME,
-                "prompt": prompt,
-                "stream": False
-            },
-            timeout=30.0  # 180 se 30 kar diya - Render pe zyada wait nahi karega
+        r = httpx.post(
+            GROQ_URL,
+            headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
+            json=payload,
+            timeout=60.0,
         )
+    except httpx.HTTPError as exc:
+        raise RuntimeError(f"AI service se connect nahi ho paya: {type(exc).__name__}")
 
-        response.raise_for_status()
-        result = response.json()
-        answer = result.get("response", "")
-        if answer:
-            return answer
-    except Exception as e:
-        print(f"Ollama not available, using fallback: {e}")
+    if r.status_code in (401, 403):
+        raise RuntimeError("AI API key galat ya expire hai. Render Environment check karo.")
+    if r.status_code == 429:
+        raise RuntimeError("AI ki free limit lag gayi. 1 minute baad try karo.")
+    if r.status_code >= 400:
+        raise RuntimeError(f"AI service error ({r.status_code}).")
 
-    # STEP 2: Ollama nahi hai to fallback jawab de de - khali mat chhod
-    # Prompt se samajh ke basic security guidance de de
-    prompt_lower = prompt.lower()
+    return r.json()["choices"][0]["message"]["content"]
 
-    if "sql" in prompt_lower or "injection" in prompt_lower:
-        return "SQL Injection Fix: Use parameterized queries / prepared statements. Never concatenate user input into SQL. Example (Python): cursor.execute('SELECT * FROM users WHERE id = %s', (user_id,)). Also validate input and use ORM like SQLAlchemy."
-    elif "xss" in prompt_lower or "cross site" in prompt_lower:
-        return "XSS Fix: Escape all user input before rendering in HTML. Use framework auto-escaping (React does this by default), set Content-Security-Policy header, and validate input on server side."
-    elif "password" in prompt_lower or "hash" in prompt_lower:
-        return "Password Security: Store passwords with argon2 or bcrypt, never plain text. Use PasswordHash.recommended() from pwdlib. Enforce min 8 chars, and use HTTPS."
-    elif "secret" in prompt_lower or "api key" in prompt_lower or "token" in prompt_lower:
-        return "Secret Handling: Never commit secrets to Git. Use .env file + .gitignore. Rotate leaked keys immediately. Use environment variables on Render."
-    elif "scan" in prompt_lower or "vulnerab" in prompt_lower:
-        return "Scan Result: Review the findings list, fix CRITICAL/HIGH first. Check file path + line number in report, apply secure coding fix, then re-scan to verify."
-    else:
-        return "SentinelAI Security Guidance: I could not connect to the AI model (Ollama not running on Render Free). General advice: 1) Validate all inputs, 2) Use parameterized queries, 3) Hash passwords with argon2, 4) Keep dependencies updated, 5) Follow OWASP Top 10. For detailed analysis, check the Findings + Agent Report section."
+
+def _ollama(prompt: str, json_mode: bool) -> str:
+    base = settings.OLLAMA_BASE_URL
+    model = settings.OLLAMA_MODEL or "llama3.2:3b"
+    payload = {"model": model, "prompt": prompt, "stream": False}
+    if json_mode:
+        payload["format"] = "json"
+
+    try:
+        r = httpx.post(f"{base}/api/generate", json=payload, timeout=120.0)
+        r.raise_for_status()
+        answer = r.json().get("response", "")
+    except Exception:
+        raise RuntimeError(
+            "AI model available nahi hai. Live ke liye GROQ_API_KEY set karo, "
+            "local ke liye Ollama chalao."
+        )
+    if not answer:
+        raise RuntimeError("AI ne khali jawab diya. Dobara try karo.")
+    return answer
+
+
+def generate_response(prompt: str, json_mode: bool = False) -> str:
+    if settings.GROQ_API_KEY:
+        return _groq(prompt, json_mode)
+    return _ollama(prompt, json_mode)

@@ -1,157 +1,114 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
+
+const DEFAULTS = {
+  llmProvider: "ollama",
+  temperature: 0.7,
+  chunkSize: 1000,
+  chunkOverlap: 200,
+  topK: 5,
+  agentEnabled: true,
+  autoScan: false,
+};
+
+function loadSettings() {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("sentinel-settings") || "{}") };
+  } catch {
+    return DEFAULTS;
+  }
+}
+
+const card = "rounded-xl border border-[#D4AF37]/20 bg-[#0D0D0D] p-5";
+const input =
+  "w-full rounded-lg border border-zinc-800 bg-zinc-900 p-2.5 text-sm text-white outline-none focus:border-[#D4AF37]";
 
 export default function Settings() {
-  const [settings, setSettings] = useState({
-    llmProvider: "openai",
-    model: "gpt-4o-mini",
-    temperature: 0.7,
-    chunkSize: 1000,
-    chunkOverlap: 200,
-    topK: 5,
-    agentEnabled: true,
-    autoScan: false,
-  });
+  const [settings, setSettings] = useState(loadSettings);
+  const [saved, setSaved] = useState(false);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
+    setSaved(false);
     setSettings((prev) => ({
       ...prev,
-      [name]: type === "checkbox" ? checked : value,
+      [name]: type === "checkbox" ? checked : type === "number" || type === "range" ? Number(value) : value,
     }));
   };
 
   const handleSave = () => {
     localStorage.setItem("sentinel-settings", JSON.stringify(settings));
-    alert("Settings saved successfully!");
+    setSaved(true);
   };
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6">
       <div>
-        <h1 className="text-3xl font-bold">Settings</h1>
-        <p className="text-gray-500 mt-1">Configure LLM, RAG Pipeline & LangGraph Agent</p>
+        <h1 className="text-3xl font-bold text-white">Settings</h1>
+        <p className="mt-1 text-sm text-zinc-500">
+          Account ke liye <Link to="/profile" className="text-[#D4AF37] underline">My Profile</Link> kholo.
+        </p>
       </div>
 
-      {/* LLM Settings */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow border">
-        <h2 className="text-xl font-semibold mb-4">LLM Configuration</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
+        Ye settings abhi sirf is browser mein save hoti hain. Backend ke AI/RAG par inka asar
+        abhi nahi hota, ye aage jodna baaki hai.
+      </div>
+
+      <div className={card}>
+        <h2 className="mb-4 text-xl font-semibold text-white">LLM</h2>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <label className="block text-sm font-medium mb-1">LLM Provider</label>
-            <select
-              name="llmProvider"
-              value={settings.llmProvider}
-              onChange={handleChange}
-              className="w-full border rounded-lg p-2.5 bg-transparent"
-            >
-              <option value="openai">OpenAI</option>
-              <option value="groq">Groq</option>
-              <option value="gemini">Gemini</option>
+            <label className="mb-1 block text-sm text-zinc-300">Provider</label>
+            <select name="llmProvider" value={settings.llmProvider} onChange={handleChange} className={input}>
               <option value="ollama">Ollama (Local)</option>
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium mb-1">Model</label>
-            <select
-              name="model"
-              value={settings.model}
-              onChange={handleChange}
-              className="w-full border rounded-lg p-2.5 bg-transparent"
-            >
-              <option value="gpt-4o-mini">gpt-4o-mini</option>
-              <option value="gpt-4o">gpt-4o</option>
-              <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile</option>
-              <option value="gemini-1.5-flash">gemini-1.5-flash</option>
-            </select>
-          </div>
-          <div className="md:col-span-2">
-            <label className="block text-sm font-medium mb-1">
-              Temperature: {settings.temperature}
-            </label>
-            <input
-              type="range"
-              name="temperature"
-              min="0"
-              max="1"
-              step="0.1"
-              value={settings.temperature}
-              onChange={handleChange}
-              className="w-full"
-            />
+            <label className="mb-1 block text-sm text-zinc-300">Temperature: {settings.temperature}</label>
+            <input type="range" name="temperature" min="0" max="1" step="0.1"
+              value={settings.temperature} onChange={handleChange} className="w-full" />
           </div>
         </div>
       </div>
 
-      {/* RAG Settings */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow border">
-        <h2 className="text-xl font-semibold mb-4">RAG Pipeline</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-sm font-medium mb-1">Chunk Size</label>
-            <input
-              type="number"
-              name="chunkSize"
-              value={settings.chunkSize}
-              onChange={handleChange}
-              className="w-full border rounded-lg p-2.5 bg-transparent"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">Chunk Overlap</label>
-            <input
-              type="number"
-              name="chunkOverlap"
-              value={settings.chunkOverlap}
-              onChange={handleChange}
-              className="w-full border rounded-lg p-2.5 bg-transparent"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">Top K Retrieval</label>
-            <input
-              type="number"
-              name="topK"
-              value={settings.topK}
-              onChange={handleChange}
-              className="w-full border rounded-lg p-2.5 bg-transparent"
-            />
-          </div>
+      <div className={card}>
+        <h2 className="mb-4 text-xl font-semibold text-white">RAG Pipeline</h2>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {[
+            ["chunkSize", "Chunk Size"],
+            ["chunkOverlap", "Chunk Overlap"],
+            ["topK", "Top K Retrieval"],
+          ].map(([name, label]) => (
+            <div key={name}>
+              <label className="mb-1 block text-sm text-zinc-300">{label}</label>
+              <input type="number" name={name} value={settings[name]} onChange={handleChange} className={input} />
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* LangGraph Agent */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow border">
-        <h2 className="text-xl font-semibold mb-4">LangGraph Agent</h2>
-        <div className="space-y-3">
-          <label className="flex items-center gap-3 cursor-pointer">
-            <input
-              type="checkbox"
-              name="agentEnabled"
-              checked={settings.agentEnabled}
-              onChange={handleChange}
-              className="w-4 h-4"
-            />
-            Enable LangGraph Agent Reports
+      <div className={card}>
+        <h2 className="mb-4 text-xl font-semibold text-white">Agent</h2>
+        <div className="space-y-3 text-sm text-zinc-300">
+          <label className="flex cursor-pointer items-center gap-3">
+            <input type="checkbox" name="agentEnabled" checked={settings.agentEnabled} onChange={handleChange} />
+            Enable Agent Reports
           </label>
-          <label className="flex items-center gap-3 cursor-pointer">
-            <input
-              type="checkbox"
-              name="autoScan"
-              checked={settings.autoScan}
-              onChange={handleChange}
-              className="w-4 h-4"
-            />
+          <label className="flex cursor-pointer items-center gap-3">
+            <input type="checkbox" name="autoScan" checked={settings.autoScan} onChange={handleChange} />
             Auto Scan on New Project
           </label>
         </div>
       </div>
 
-      <button
-        onClick={handleSave}
-        className="bg-black text-white px-6 py-2.5 rounded-lg hover:opacity-90 font-medium"
-      >
-        Save Settings
-      </button>
+      <div className="flex items-center gap-4">
+        <button onClick={handleSave}
+          className="rounded-lg bg-gradient-to-r from-[#F5D67B] to-[#D4AF37] px-6 py-2.5 font-bold text-black hover:opacity-90">
+          Save Settings
+        </button>
+        {saved && <span className="text-sm text-emerald-400">Saved (is browser mein)</span>}
+      </div>
     </div>
   );
 }

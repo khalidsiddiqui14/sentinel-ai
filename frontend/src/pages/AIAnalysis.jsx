@@ -13,7 +13,7 @@ function AIAnalysis() {
     try {
       setLoading(true);
       setError("");
-      const res = await api.get("/ai_analysis/", { params: { skip: 0, limit: 100 } });
+      const res = await api.get("/ai/analyses", { params: { skip: 0, limit: 100 } });
       const list = Array.isArray(res.data) ? res.data : res.data?.items || res.data?.analyses || [];
       setAnalyses(list);
     } catch (err) {

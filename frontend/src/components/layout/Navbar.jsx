@@ -1,11 +1,5 @@
-import {
-  Bell,
-  Menu,
-  Search,
-  ChevronDown,
-} from "lucide-react";
-
-import { useLocation } from "react-router-dom";
+import { Bell, Menu, Search, ChevronDown } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
 
 const PAGE_TITLES = {
   "/": "Security Overview",
@@ -17,13 +11,17 @@ const PAGE_TITLES = {
   "/agent-reports": "Agent Reports",
   "/rag-assistant": "RAG Assistant",
   "/settings": "Settings",
+  "/profile": "My Profile",
+  "/admin": "Admin Panel",
 };
 
-function Navbar({ onMenuClick }) {
+function Navbar({ onMenuClick, user }) {
   const location = useLocation();
+  const pageTitle = PAGE_TITLES[location.pathname] || "SentinelAI";
 
-  const pageTitle =
-    PAGE_TITLES[location.pathname] || "SentinelAI";
+  const displayName = user?.full_name || user?.username || "User";
+  const initials = displayName.slice(0, 2).toUpperCase();
+  const roleLabel = user?.role === "admin" ? "Admin" : "User";
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#D4AF37]/20 bg-[#0D0D0D] px-4 sm:px-7">
@@ -39,9 +37,7 @@ function Navbar({ onMenuClick }) {
         <div className="hidden items-center gap-2 text-sm sm:flex">
           <span className="text-zinc-500">Workspace</span>
           <span className="text-zinc-700">/</span>
-          <span className="font-bold text-white">
-            {pageTitle}
-          </span>
+          <span className="font-bold text-white">{pageTitle}</span>
         </div>
 
         <span className="text-sm font-bold text-white sm:hidden">
@@ -67,23 +63,33 @@ function Navbar({ onMenuClick }) {
           aria-label="Notifications"
         >
           <Bell size={19} />
-          <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500" />
         </button>
 
-        <div className="flex items-center gap-2 border-l border-[#D4AF37]/20 pl-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#F5D67B] via-[#D4AF37] to-[#8C6A00] text-xs font-black text-black">
-            SA
+        <Link
+          to="/profile"
+          className="flex items-center gap-2 border-l border-[#D4AF37]/20 pl-3"
+        >
+          {user?.avatar ? (
+            <img
+              src={user.avatar}
+              alt="Profile"
+              className="h-8 w-8 rounded-full object-cover"
+            />
+          ) : (
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#F5D67B] via-[#D4AF37] to-[#8C6A00] text-xs font-black text-black">
+              {initials}
+            </div>
+          )}
+
+          <div className="hidden leading-tight sm:block">
+            <p className="max-w-[120px] truncate text-xs font-bold text-zinc-200">
+              {displayName}
+            </p>
+            <p className="text-[10px] text-zinc-500">{roleLabel}</p>
           </div>
 
-          <span className="hidden text-xs font-bold text-zinc-200 sm:block">
-            Admin
-          </span>
-
-          <ChevronDown
-            size={15}
-            className="hidden text-zinc-400 sm:block"
-          />
-        </div>
+          <ChevronDown size={15} className="hidden text-zinc-400 sm:block" />
+        </Link>
       </div>
     </header>
   );

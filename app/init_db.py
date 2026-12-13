@@ -34,6 +34,16 @@ def init_db():
     # Admin account Render env (ADMIN_EMAIL / ADMIN_PASSWORD) se
     from app.core.admin_seed import seed_admin
     seed_admin()
+def _add_missing_finding_columns():
+    inspector = inspect(engine)
+    if "findings" not in inspector.get_table_names():
+        return
+
+    existing = {col["name"] for col in inspector.get_columns("findings")}
+    with engine.begin() as conn:
+        if "code_snippet" not in existing:
+            conn.execute(text("ALTER TABLE findings ADD COLUMN code_snippet TEXT"))
+            print("Migration: added findings.code_snippet")
 
 
 if __name__ == "__main__":

@@ -7,73 +7,34 @@ from app.core.database import Base
 class Finding(Base):
     __tablename__ = "findings"
 
-    id: Mapped[int] = mapped_column(
-        Integer,
-        primary_key=True,
-        index=True
-    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
 
     scan_id: Mapped[int] = mapped_column(
-        ForeignKey("scans.id")
+        ForeignKey("scans.id", ondelete="CASCADE"), index=True
     )
 
     title: Mapped[str] = mapped_column(String(255))
     severity: Mapped[str] = mapped_column(String(30))
 
     scanner_source: Mapped[str] = mapped_column(
-        String(30),
-        default="bandit",
-        nullable=False
+        String(30), default="bandit", nullable=False
     )
 
     description: Mapped[str] = mapped_column(Text)
 
-    file_path: Mapped[str | None] = mapped_column(
-        String(500),
-        nullable=True
-    )
+    file_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    line_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
-    line_number: Mapped[int | None] = mapped_column(
-        Integer,
-        nullable=True
-    )
+    # NAYA: vulnerable code ka chhota hissa (AI ke liye context)
+    code_snippet: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    recommendation: Mapped[str | None] = mapped_column(
-        Text,
-        nullable=True
-    )
+    recommendation: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    ai_explanation: Mapped[str | None] = mapped_column(
-        Text,
-        nullable=True
-    )
+    ai_explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ai_impact: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ai_recommendation: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    ai_impact: Mapped[str | None] = mapped_column(
-        Text,
-        nullable=True
-    )
-
-    ai_recommendation: Mapped[str | None] = mapped_column(
-        Text,
-        nullable=True
-    )
-
-    agent_analysis: Mapped[str | None] = mapped_column(
-        Text,
-        nullable=True
-    )
-
-    agent_research: Mapped[str | None] = mapped_column(
-        Text,
-        nullable=True
-    )
-
-    agent_verification: Mapped[str | None] = mapped_column(
-        Text,
-        nullable=True
-    )
-
-    agent_final_report: Mapped[str | None] = mapped_column(
-        Text,
-        nullable=True
-    )
+    agent_analysis: Mapped[str | None] = mapped_column(Text, nullable=True)
+    agent_research: Mapped[str | None] = mapped_column(Text, nullable=True)
+    agent_verification: Mapped[str | None] = mapped_column(Text, nullable=True)
+    agent_final_report: Mapped[str | None] = mapped_column(Text, nullable=True)
