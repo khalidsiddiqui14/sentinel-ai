@@ -123,7 +123,7 @@ function AIAnalysis() {
 
       {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setSelected(null)}>
-          <div className="max-h- w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-700 bg-[#111c2e] p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-700 bg-[#111c2e] p-6" onClick={(e) => e.stopPropagation()}> 
             <div className="flex items-start justify-between">
               <h2 className="text-lg font-semibold text-white">{selected.title || `Analysis #${selected.id}`}</h2>
               <button onClick={() => setSelected(null)} className="text-slate-400 hover:text-white">✕</button>
@@ -143,6 +143,12 @@ function AIAnalysis() {
                   <p className="mt-1">{selected.recommendation}</p>
                 </div>
               )}
+              {selected.impact && (
+  <div>
+    <p className="font-semibold text-white">Potential Impact</p>
+    <p className="mt-1 whitespace-pre-wrap">{selected.impact}</p>
+  </div>
+)}
             </div>
           </div>
         </div>
