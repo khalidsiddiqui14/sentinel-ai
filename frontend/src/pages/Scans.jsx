@@ -1,157 +1,89 @@
-
-import { useEffect, useMemo, useState } from "react";
-
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ScanSearch,
-  Plus,
-  RefreshCw,
-  Search,
-  FolderGit2,
-  ShieldCheck,
-  AlertTriangle,
-  Clock3,
-  X,
-  ExternalLink,
-  Bug,
-  ShieldAlert,
+  ScanSearch, Plus, RefreshCw, Search, FolderGit2, ShieldCheck, AlertTriangle,
+  Clock3, X, ExternalLink, Bug, ShieldAlert, LoaderCircle, Info,
 } from "lucide-react";
+import api from "../services/api";
 
-import {
-  createScan,
-  getScans,
-  getScanStatistics,
-} from "../services/scanService";
+const card = "rounded-2xl border border-[#D4AF37]/20 bg-[#0D0D0D]";
+const inputCls =
+  "w-full rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-3 text-sm text-white outline-none focus:border-[#D4AF37]";
 
-import { getProjects } from "../services/projectService";
+const STATUS = {
+  completed: { label: "Completed", cls: "border-emerald-500/20 bg-emerald-500/10 text-emerald-400" },
+  failed: { label: "Failed", cls: "border-red-500/20 bg-red-500/10 text-red-400" },
+  running: { label: "Running", cls: "border-blue-500/20 bg-blue-500/10 text-blue-400" },
+  pending: { label: "Pending", cls: "border-amber-500/20 bg-amber-500/10 text-amber-400" },
+};
 
-function getList(response) {
-  if (Array.isArray(response)) return response;
+const getStatus = (s) =>
+  STATUS[String(s || "").toLowerCase()] || {
+    label: s || "Unknown",
+    cls: "border-zinc-600 bg-zinc-800 text-zinc-400",
+  };
 
-  return (
-    response?.items ||
-    response?.scans ||
-    response?.projects ||
-    response?.data ||
-    []
-  );
+function errMsg(err, fallback) {
+  const d = err?.response?.data?.detail;
+  if (typeof d === "string") return d;
+  if (err?.code === "ECONNABORTED") return "Scan bahut der le raha hai. Thodi der baad Refresh karke status dekho.";
+  if (!err?.response) return "Server se connect nahi ho paya. 1 minute baad try karo.";
+  return fallback;
 }
 
 function formatDate(value) {
-  if (!value) return "Not available";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "Not available";
-  }
-
-  return date.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("en-IN", {
+    day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
   });
 }
 
-function getStatus(status) {
-  const value = String(status || "unknown").toLowerCase();
-
-  if (["completed", "success", "successful"].includes(value)) {
-    return {
-      label: "Completed",
-      className:
-        "border-emerald-500/20 bg-emerald-500/10 text-emerald-400",
-    };
-  }
-
-  if (["failed", "error"].includes(value)) {
-    return {
-      label: "Failed",
-      className: "border-red-500/20 bg-red-500/10 text-red-400",
-    };
-  }
-
-  if (
-    ["running", "in_progress", "processing"].includes(value)
-  ) {
-    return {
-      label: "Running",
-      className: "border-blue-500/20 bg-blue-500/10 text-blue-400",
-    };
-  }
-
-  if (["pending", "queued", "created"].includes(value)) {
-    return {
-      label: "Pending",
-      className:
-        "border-amber-500/20 bg-amber-500/10 text-amber-400",
-    };
-  }
-
-  return {
-    label: status || "Unknown",
-    className: "border-slate-600 bg-slate-800 text-slate-400",
-  };
+function durationSeconds(start, end) {
+  if (!start || !end) return null;
+  const s = new Date(start).getTime();
+  const e = new Date(end).getTime();
+  if (Number.isNaN(s) || Number.isNaN(e) || e < s) return null;
+  return Math.floor((e - s) / 1000);
 }
 
-function getDuration(startedAt, completedAt) {
-  if (!startedAt || !completedAt) return "—";
-
-  const start = new Date(startedAt).getTime();
-  const end = new Date(completedAt).getTime();
-
-  if (Number.isNaN(start) || Number.isNaN(end) || end < start) {
-    return "—";
-  }
-
-  const seconds = Math.floor((end - start) / 1000);
-
-  if (seconds < 60) return `${seconds}s`;
-
-  const minutes = Math.floor(seconds / 60);
-  const remainingSeconds = seconds % 60;
-
-  if (minutes < 60) {
-    return `${minutes}m ${remainingSeconds}s`;
-  }
-
-  const hours = Math.floor(minutes / 60);
-  return `${hours}h ${minutes % 60}m`;
+function formatDuration(sec) {
+  if (sec === null) return "—";
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60);
+  if (m < 60) return `${m}m ${sec % 60}s`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
-const severityItems = [
-  {
-    key: "critical_findings",
-    label: "Critical",
-    color: "text-red-400",
-  },
-  {
-    key: "high_findings",
-    label: "High",
-    color: "text-orange-400",
-  },
-  {
-    key: "medium_findings",
-    label: "Medium",
-    color: "text-yellow-400",
-  },
-  {
-    key: "low_findings",
-    label: "Low",
-    color: "text-emerald-400",
-  },
-  {
-    key: "unknown_findings",
-    label: "Unknown",
-    color: "text-slate-400",
-  },
+const SEVERITY_ITEMS = [
+  { key: "critical_findings", label: "Critical", color: "text-red-400" },
+  { key: "high_findings", label: "High", color: "text-orange-400" },
+  { key: "medium_findings", label: "Medium", color: "text-yellow-400" },
+  { key: "low_findings", label: "Low", color: "text-emerald-400" },
+  { key: "unknown_findings", label: "Unknown", color: "text-zinc-400" },
 ];
 
-function Scans() {
+const SCANNER_ITEMS = [
+  { key: "bandit_findings", label: "Bandit (Python code)" },
+  { key: "osv_findings", label: "OSV (Dependencies)" },
+  { key: "gitleaks_findings", label: "Gitleaks (Secrets)" },
+];
+
+function Stat({ label, value, icon: Icon, color }) {
+  return (
+    <div className={`${card} p-5`}>
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-zinc-400">{label}</p>
+        <Icon size={19} className={color} />
+      </div>
+      <p className="mt-3 text-3xl font-black text-white">{value}</p>
+    </div>
+  );
+}
+
+export default function Scans() {
   const [scans, setScans] = useState([]);
   const [projects, setProjects] = useState([]);
-
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
 
@@ -163,60 +95,56 @@ function Scans() {
   const [message, setMessage] = useState("");
 
   const [selectedScan, setSelectedScan] = useState(null);
-  const [scanStatistics, setScanStatistics] = useState(null);
+  const [stats, setStats] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
 
-  const fetchPageData = async () => {
+  const projectName = useCallback(
+    (id) => projects.find((p) => p.id === id)?.name || `Project #${id}`,
+    [projects]
+  );
+
+  const fetchPageData = useCallback(async () => {
     try {
       setLoading(true);
-      setError("");
-
-      const [scanResponse, projectResponse] = await Promise.all([
-        getScans(0, 100),
-        getProjects(0, 100),
+      const [s, p] = await Promise.all([
+        api.get("/scans/", { params: { skip: 0, limit: 100 } }),
+        api.get("/projects/", { params: { skip: 0, limit: 100 } }),
       ]);
-
-      setScans(getList(scanResponse));
-      setProjects(getList(projectResponse));
+      setScans(Array.isArray(s.data) ? s.data : []);
+      setProjects(Array.isArray(p.data) ? p.data : []);
     } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-          "Unable to load scan data. Please try again."
-      );
+      setError(errMsg(err, "Scan data load nahi ho paya. Dobara try karo."));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchPageData();
-  }, []);
+  }, [fetchPageData]);
 
-  const handleStartScan = async (event) => {
-    event.preventDefault();
-
+  const handleStartScan = async (e) => {
+    e.preventDefault();
     if (!selectedProject) {
-      setError("Please select a project before starting a scan.");
+      setError("Pehle ek project chuno.");
       return;
     }
-
     try {
       setStarting(true);
       setError("");
       setMessage("");
-
-      await createScan(Number(selectedProject));
-
-      setMessage("Security scan started successfully.");
+      const { data } = await api.post(`/scans/${Number(selectedProject)}`);
       setShowForm(false);
       setSelectedProject("");
-
+      setMessage(
+        data?.status === "completed"
+          ? `Scan #${data.id} khatam ho gaya. Neeche "View Details" se result dekho.`
+          : `Scan #${data?.id} ka status: ${data?.status}.`
+      );
       await fetchPageData();
     } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-          "Unable to start the security scan."
-      );
+      setError(errMsg(err, "Scan start nahi ho paya."));
+      await fetchPageData();
     } finally {
       setStarting(false);
     }
@@ -224,343 +152,221 @@ function Scans() {
 
   const handleViewDetails = async (scan) => {
     setSelectedScan(scan);
-    setScanStatistics(null);
+    setStats(null);
     setDetailsLoading(true);
     setError("");
-
     try {
-      const statistics = await getScanStatistics(scan.id);
-      setScanStatistics(statistics);
+      const { data } = await api.get(`/scans/${scan.id}/statistics`);
+      setStats(data);
     } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-          "Unable to load scan statistics."
-      );
+      setError(errMsg(err, "Scan ki statistics load nahi ho payi."));
     } finally {
       setDetailsLoading(false);
     }
   };
 
   const filteredScans = useMemo(() => {
-    const query = search.toLowerCase();
+    const q = search.trim().toLowerCase();
+    if (!q) return scans;
+    return scans.filter(
+      (s) =>
+        String(s.id).includes(q) ||
+        projectName(s.project_id).toLowerCase().includes(q) ||
+        String(s.scan_type || "").toLowerCase().includes(q) ||
+        String(s.status || "").toLowerCase().includes(q)
+    );
+  }, [scans, search, projectName]);
 
-    return scans.filter((scan) => {
-      return (
-        String(scan.id).includes(query) ||
-        String(scan.project_id).includes(query) ||
-        String(scan.scan_type || "").toLowerCase().includes(query) ||
-        String(scan.status || "").toLowerCase().includes(query)
-      );
-    });
-  }, [scans, search]);
+  const count = (name) => scans.filter((s) => String(s.status).toLowerCase() === name).length;
 
-  const completedCount = scans.filter((scan) =>
-    ["completed", "success", "successful"].includes(
-      String(scan.status || "").toLowerCase()
-    )
-  ).length;
-
-  const runningCount = scans.filter((scan) =>
-    ["running", "in_progress", "processing"].includes(
-      String(scan.status || "").toLowerCase()
-    )
-  ).length;
-
-  const failedCount = scans.filter((scan) =>
-    ["failed", "error"].includes(
-      String(scan.status || "").toLowerCase()
-    )
-  ).length;
+  const detailSeconds = selectedScan
+    ? durationSeconds(selectedScan.started_at, selectedScan.completed_at)
+    : null;
+  const suspicious =
+    selectedScan?.status === "completed" &&
+    stats &&
+    stats.total_findings === 0 &&
+    detailSeconds !== null &&
+    detailSeconds < 5;
 
   return (
-    <div className="space-y-7">
-      {/* Page heading */}
+    <div className="mx-auto max-w-7xl space-y-7">
+      {/* Heading */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <div className="flex items-center gap-2 text-sm text-blue-400">
-            <ScanSearch size={16} />
-            <span>Security Operations</span>
+          <div className="flex items-center gap-2 text-sm font-bold text-[#D4AF37]">
+            <ScanSearch size={16} /> Security Operations
           </div>
-
-          <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">
-            Security Scans
-          </h1>
-
-          <p className="mt-2 text-sm text-slate-400">
-            Run security scans and monitor repository scan history.
+          <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">Security Scans</h1>
+          <p className="mt-2 text-sm text-zinc-500">
+            Repository scan chalao aur scan history dekho. Teen scanner: Bandit, OSV, Gitleaks.
           </p>
         </div>
-
         <button
-          onClick={() => {
-            setShowForm(true);
-            setError("");
-            setMessage("");
-          }}
-          disabled={projects.length === 0}
-          className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+          onClick={() => { setShowForm(true); setError(""); setMessage(""); }}
+          disabled={projects.length === 0 || starting}
+          className="flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[#F5D67B] to-[#D4AF37] px-5 py-3 text-sm font-black text-black transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Plus size={18} />
-          Start New Scan
+          <Plus size={18} /> Start New Scan
         </button>
       </div>
 
-      {/* Notifications */}
+      {projects.length === 0 && !loading && (
+        <div className="flex items-start gap-3 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
+          <Info size={18} className="mt-0.5 shrink-0" />
+          Scan chalane ke liye pehle Projects page par ek GitHub repository add karo.
+        </div>
+      )}
+
+      {/* Scanning banner */}
+      {starting && (
+        <div className="flex items-center gap-3 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-4 text-sm text-blue-200">
+          <LoaderCircle size={20} className="shrink-0 animate-spin" />
+          <div>
+            <p className="font-bold">Scan chal raha hai...</p>
+            <p className="text-xs text-blue-300/80">
+              Repository clone hoke teeno scanners chal rahe hain. 2 minute tak lag sakte hain, page band mat karo.
+            </p>
+          </div>
+        </div>
+      )}
+
       {message && (
         <div className="flex items-center justify-between rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-400">
           <span>{message}</span>
-          <button onClick={() => setMessage("")}>
-            <X size={16} />
-          </button>
+          <button onClick={() => setMessage("")} aria-label="Close"><X size={16} /></button>
         </div>
       )}
 
       {error && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
           <span>{error}</span>
-          <button onClick={() => setError("")}>
-            <X size={16} />
-          </button>
+          <button onClick={() => setError("")} aria-label="Close"><X size={16} /></button>
         </div>
       )}
 
-      {/* Start scan form */}
+      {/* Start form */}
       {showForm && (
-        <div className="rounded-xl border border-slate-700 bg-[#111c2e] p-6">
+        <div className={`${card} p-6`}>
           <div className="mb-6 flex items-center justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-white">
-                Start Security Scan
-              </h2>
-              <p className="mt-1 text-sm text-slate-400">
-                Select a registered project to scan its repository.
-              </p>
+              <h2 className="text-lg font-bold text-white">Start Security Scan</h2>
+              <p className="mt-1 text-sm text-zinc-500">Project chuno, uski repository scan hogi.</p>
             </div>
-
-            <button
-              onClick={() => setShowForm(false)}
-              className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white"
-            >
+            <button onClick={() => setShowForm(false)} className="rounded-lg p-2 text-zinc-400 hover:bg-white/5 hover:text-white" aria-label="Close">
               <X size={20} />
             </button>
           </div>
 
           <form onSubmit={handleStartScan} className="space-y-5">
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-300">
-                Select Project
-              </label>
-
+              <label className="mb-2 block text-sm font-medium text-zinc-300">Select Project</label>
               <select
                 value={selectedProject}
-                onChange={(event) =>
-                  setSelectedProject(event.target.value)
-                }
+                onChange={(e) => setSelectedProject(e.target.value)}
                 required
-                className="w-full rounded-lg border border-slate-700 bg-[#0b1120] px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
+                className={inputCls}
               >
                 <option value="">Choose a project</option>
-
-                {projects.map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.name}
-                  </option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </select>
             </div>
 
             <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setShowForm(false)}
-                className="rounded-lg border border-slate-700 px-5 py-2.5 text-sm text-slate-300 hover:bg-slate-800"
-              >
+              <button type="button" onClick={() => setShowForm(false)}
+                className="rounded-lg border border-zinc-800 px-5 py-2.5 text-sm text-zinc-300 hover:bg-white/5">
                 Cancel
               </button>
-
-              <button
-                type="submit"
-                disabled={starting || !selectedProject}
-                className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {starting ? (
-                  <RefreshCw size={16} className="animate-spin" />
-                ) : (
-                  <ScanSearch size={16} />
-                )}
-
-                {starting ? "Starting Scan..." : "Run Security Scan"}
+              <button type="submit" disabled={starting || !selectedProject}
+                className="flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[#F5D67B] to-[#D4AF37] px-5 py-2.5 text-sm font-black text-black hover:opacity-90 disabled:opacity-50">
+                {starting ? <LoaderCircle size={16} className="animate-spin" /> : <ScanSearch size={16} />}
+                {starting ? "Scanning..." : "Run Security Scan"}
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Summary cards */}
+      {/* Summary */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-slate-800 bg-[#111c2e] p-5">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">Total Scans</p>
-            <ScanSearch size={19} className="text-blue-400" />
-          </div>
-          <p className="mt-3 text-3xl font-bold text-white">
-            {scans.length}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-800 bg-[#111c2e] p-5">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">Completed</p>
-            <ShieldCheck size={19} className="text-emerald-400" />
-          </div>
-          <p className="mt-3 text-3xl font-bold text-white">
-            {completedCount}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-800 bg-[#111c2e] p-5">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">Running</p>
-            <Clock3 size={19} className="text-blue-400" />
-          </div>
-          <p className="mt-3 text-3xl font-bold text-white">
-            {runningCount}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-800 bg-[#111c2e] p-5">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-slate-400">Failed</p>
-            <AlertTriangle size={19} className="text-red-400" />
-          </div>
-          <p className="mt-3 text-3xl font-bold text-white">
-            {failedCount}
-          </p>
-        </div>
+        <Stat label="Total Scans" value={scans.length} icon={ScanSearch} color="text-[#D4AF37]" />
+        <Stat label="Completed" value={count("completed")} icon={ShieldCheck} color="text-emerald-400" />
+        <Stat label="Running" value={count("running")} icon={Clock3} color="text-blue-400" />
+        <Stat label="Failed" value={count("failed")} icon={AlertTriangle} color="text-red-400" />
       </div>
 
-      {/* Search and refresh */}
+      {/* Search */}
       <div className="flex flex-col gap-3 sm:flex-row">
-        <div className="flex flex-1 items-center gap-3 rounded-lg border border-slate-800 bg-[#111c2e] px-4">
-          <Search size={18} className="text-slate-500" />
-
+        <div className="flex flex-1 items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900 px-4">
+          <Search size={18} className="text-zinc-500" />
           <input
-            type="text"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by scan ID, project ID or status..."
-            className="w-full bg-transparent py-3 text-sm text-white outline-none placeholder:text-slate-500"
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Scan ID, project naam ya status se dhundo..."
+            className="w-full bg-transparent py-3 text-sm text-white outline-none placeholder:text-zinc-500"
           />
         </div>
-
-        <button
-          onClick={fetchPageData}
-          disabled={loading}
-          className="flex items-center justify-center gap-2 rounded-lg border border-slate-700 px-4 py-3 text-sm text-slate-300 transition hover:bg-slate-800 disabled:opacity-50"
-        >
-          <RefreshCw
-            size={16}
-            className={loading ? "animate-spin" : ""}
-          />
-          Refresh
+        <button onClick={fetchPageData} disabled={loading}
+          className="flex items-center justify-center gap-2 rounded-lg border border-[#D4AF37]/30 px-4 py-3 text-sm text-zinc-200 transition hover:bg-[#D4AF37]/10 disabled:opacity-50">
+          <RefreshCw size={16} className={loading ? "animate-spin" : ""} /> Refresh
         </button>
       </div>
 
-      {/* Scan history */}
-      <div className="overflow-hidden rounded-xl border border-slate-800 bg-[#111c2e]">
-        <div className="border-b border-slate-800 px-5 py-4">
-          <h2 className="font-semibold text-white">Scan History</h2>
-          <p className="mt-1 text-xs text-slate-400">
-            Recent security scans from your registered projects
-          </p>
+      {/* History */}
+      <div className={`${card} overflow-hidden`}>
+        <div className="border-b border-white/10 px-5 py-4">
+          <h2 className="font-bold text-white">Scan History</h2>
+          <p className="mt-1 text-xs text-zinc-500">Tumhare projects ke recent scans</p>
         </div>
 
         {loading ? (
           <div className="flex min-h-48 items-center justify-center">
-            <RefreshCw
-              size={24}
-              className="animate-spin text-blue-400"
-            />
+            <LoaderCircle size={24} className="animate-spin text-[#D4AF37]" />
           </div>
         ) : filteredScans.length === 0 ? (
           <div className="px-6 py-16 text-center">
-            <ScanSearch
-              size={40}
-              className="mx-auto text-slate-600"
-            />
-
-            <h3 className="mt-4 font-semibold text-white">
-              {search ? "No matching scans" : "No scans yet"}
-            </h3>
-
-            <p className="mt-2 text-sm text-slate-400">
-              {search
-                ? "Try another search term."
-                : "Start a security scan to see repository results here."}
+            <ScanSearch size={40} className="mx-auto text-zinc-600" />
+            <h3 className="mt-4 font-bold text-white">{search ? "Koi matching scan nahi" : "Abhi koi scan nahi"}</h3>
+            <p className="mt-2 text-sm text-zinc-500">
+              {search ? "Dusra search try karo." : "Start New Scan dabao, result yahan dikhega."}
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-left">
-              <thead className="bg-[#0d1728] text-xs uppercase tracking-wide text-slate-500">
+              <thead className="bg-black/40 text-xs uppercase tracking-wide text-zinc-500">
                 <tr>
                   <th className="px-5 py-4 font-medium">Scan</th>
-                  <th className="px-5 py-4 font-medium">Project ID</th>
-                  <th className="px-5 py-4 font-medium">Scan Type</th>
+                  <th className="px-5 py-4 font-medium">Project</th>
+                  <th className="px-5 py-4 font-medium">Type</th>
                   <th className="px-5 py-4 font-medium">Started</th>
                   <th className="px-5 py-4 font-medium">Status</th>
-                  <th className="px-5 py-4 text-right font-medium">
-                    Action
-                  </th>
+                  <th className="px-5 py-4 text-right font-medium">Action</th>
                 </tr>
               </thead>
-
-              <tbody className="divide-y divide-slate-800">
+              <tbody className="divide-y divide-white/5">
                 {filteredScans.map((scan) => {
-                  const status = getStatus(scan.status);
-
+                  const st = getStatus(scan.status);
                   return (
-                    <tr
-                      key={scan.id}
-                      className="transition hover:bg-slate-800/30"
-                    >
-                      <td className="px-5 py-4 font-medium text-white">
-                        #{scan.id}
-                      </td>
-
+                    <tr key={scan.id} className="transition hover:bg-white/[0.03]">
+                      <td className="px-5 py-4 font-bold text-white">#{scan.id}</td>
                       <td className="px-5 py-4">
-                        <div className="flex items-center gap-2 text-sm text-slate-300">
-                          <FolderGit2
-                            size={16}
-                            className="text-blue-400"
-                          />
-                          #{scan.project_id}
+                        <div className="flex items-center gap-2 text-sm text-zinc-300">
+                          <FolderGit2 size={16} className="text-[#D4AF37]" />
+                          {projectName(scan.project_id)}
                         </div>
                       </td>
-
-                      <td className="px-5 py-4 text-sm text-slate-300">
-                        {scan.scan_type}
-                      </td>
-
-                      <td className="px-5 py-4 text-sm text-slate-400">
-                        {formatDate(scan.started_at)}
-                      </td>
-
+                      <td className="px-5 py-4 text-sm text-zinc-300">{scan.scan_type}</td>
+                      <td className="px-5 py-4 text-sm text-zinc-400">{formatDate(scan.started_at)}</td>
                       <td className="px-5 py-4">
-                        <span
-                          className={`rounded-full border px-3 py-1 text-xs font-medium ${status.className}`}
-                        >
-                          {status.label}
-                        </span>
+                        <span className={`rounded-full border px-3 py-1 text-xs font-medium ${st.cls}`}>{st.label}</span>
                       </td>
-
                       <td className="px-5 py-4 text-right">
-                        <button
-                          onClick={() => handleViewDetails(scan)}
-                          className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-blue-500 hover:text-blue-400"
-                        >
-                          View Details
-                          <ExternalLink size={13} />
+                        <button onClick={() => handleViewDetails(scan)}
+                          className="inline-flex items-center gap-2 rounded-lg border border-[#D4AF37]/30 px-3 py-2 text-xs font-medium text-[#D4AF37] transition hover:bg-[#D4AF37]/10">
+                          View Details <ExternalLink size={13} />
                         </button>
                       </td>
                     </tr>
@@ -572,164 +378,88 @@ function Scans() {
         )}
       </div>
 
-      {/* Scan details */}
+      {/* Details */}
       {selectedScan && (
-        <div className="rounded-xl border border-slate-700 bg-[#111c2e] p-5">
+        <div className={`${card} p-5`}>
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-blue-400">
-                Scan Details
-              </p>
-
-              <h2 className="mt-2 text-lg font-semibold text-white">
-                Scan #{selectedScan.id}
-              </h2>
-
-              <p className="mt-1 text-sm text-slate-400">
-                Project #{selectedScan.project_id} · {selectedScan.scan_type}
+              <p className="text-xs font-bold uppercase tracking-wide text-[#D4AF37]">Scan Details</p>
+              <h2 className="mt-2 text-lg font-bold text-white">Scan #{selectedScan.id}</h2>
+              <p className="mt-1 text-sm text-zinc-500">
+                {projectName(selectedScan.project_id)} · {selectedScan.scan_type}
               </p>
             </div>
-
-            <button
-              onClick={() => setSelectedScan(null)}
-              className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white"
-            >
+            <button onClick={() => setSelectedScan(null)} className="rounded-lg p-2 text-zinc-400 hover:bg-white/5 hover:text-white" aria-label="Close">
               <X size={19} />
             </button>
           </div>
 
           {detailsLoading ? (
             <div className="flex min-h-28 items-center justify-center">
-              <RefreshCw
-                size={22}
-                className="animate-spin text-blue-400"
-              />
+              <LoaderCircle size={22} className="animate-spin text-[#D4AF37]" />
             </div>
-          ) : scanStatistics ? (
+          ) : stats ? (
             <div className="mt-6 space-y-6">
-              {/* Overview */}
+              {suspicious && (
+                <div className="flex items-start gap-3 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
+                  <Info size={18} className="mt-0.5 shrink-0" />
+                  <p>
+                    Scan {detailSeconds}s mein khatam hua aur 0 findings mili. Ho sakta hai repository mein scan
+                    karne layak code na ho, ya koi scanner server par chala hi nahi. Pakka karne ke liye jaanbujh
+                    kar kamzor code wali ek test repo scan karke dekho.
+                  </p>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-lg border border-slate-800 bg-[#0b1120] p-4">
-                  <p className="text-xs text-slate-400">
-                    Total Findings
-                  </p>
-                  <p className="mt-2 text-2xl font-bold text-white">
-                    {scanStatistics.total_findings}
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-slate-800 bg-[#0b1120] p-4">
-                  <p className="text-xs text-slate-400">
-                    Scan Status
-                  </p>
-                  <p className="mt-2 font-semibold text-white">
-                    {getStatus(selectedScan.status).label}
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-slate-800 bg-[#0b1120] p-4">
-                  <p className="text-xs text-slate-400">
-                    Duration
-                  </p>
-                  <p className="mt-2 text-xl font-bold text-white">
-                    {getDuration(
-                      selectedScan.started_at,
-                      selectedScan.completed_at
-                    )}
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-slate-800 bg-[#0b1120] p-4">
-                  <p className="text-xs text-slate-400">
-                    Completed At
-                  </p>
-                  <p className="mt-2 text-sm font-semibold text-white">
-                    {formatDate(selectedScan.completed_at)}
-                  </p>
-                </div>
+                {[
+                  ["Total Findings", stats.total_findings],
+                  ["Scan Status", getStatus(selectedScan.status).label],
+                  ["Duration", formatDuration(detailSeconds)],
+                  ["Completed At", formatDate(selectedScan.completed_at)],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-lg border border-white/10 bg-black/40 p-4">
+                    <p className="text-xs text-zinc-500">{label}</p>
+                    <p className="mt-2 text-xl font-bold text-white">{value}</p>
+                  </div>
+                ))}
               </div>
 
-              {/* Severity breakdown */}
               <div>
                 <div className="mb-4 flex items-center gap-2">
-                  <ShieldAlert
-                    size={18}
-                    className="text-blue-400"
-                  />
-                  <h3 className="font-semibold text-white">
-                    Severity Breakdown
-                  </h3>
+                  <ShieldAlert size={18} className="text-[#D4AF37]" />
+                  <h3 className="font-bold text-white">Severity Breakdown</h3>
                 </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                  {severityItems.map((item) => (
-                    <div
-                      key={item.key}
-                      className="rounded-lg border border-slate-800 bg-[#0b1120] p-4"
-                    >
-                      <p className="text-xs text-slate-400">
-                        {item.label}
-                      </p>
-
-                      <p
-                        className={`mt-2 text-2xl font-bold ${item.color}`}
-                      >
-                        {scanStatistics[item.key] ?? 0}
-                      </p>
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+                  {SEVERITY_ITEMS.map((it) => (
+                    <div key={it.key} className="rounded-lg border border-white/10 bg-black/40 p-4">
+                      <p className="text-xs text-zinc-500">{it.label}</p>
+                      <p className={`mt-2 text-2xl font-black ${it.color}`}>{stats[it.key] ?? 0}</p>
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Scanner breakdown */}
               <div>
                 <div className="mb-4 flex items-center gap-2">
-                  <Bug size={18} className="text-blue-400" />
-                  <h3 className="font-semibold text-white">
-                    Scanner Breakdown
-                  </h3>
+                  <Bug size={18} className="text-[#D4AF37]" />
+                  <h3 className="font-bold text-white">Scanner Breakdown</h3>
                 </div>
-
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  {[
-                    {
-                      label: "Bandit",
-                      key: "bandit_findings",
-                    },
-                    {
-                      label: "OSV-Scanner",
-                      key: "osv_findings",
-                    },
-                    {
-                      label: "Gitleaks",
-                      key: "gitleaks_findings",
-                    },
-                  ].map((item) => (
-                    <div
-                      key={item.key}
-                      className="rounded-lg border border-slate-800 bg-[#0b1120] p-4"
-                    >
-                      <p className="text-xs text-slate-400">
-                        {item.label}
-                      </p>
-
-                      <p className="mt-2 text-2xl font-bold text-white">
-                        {scanStatistics[item.key] ?? 0}
-                      </p>
+                  {SCANNER_ITEMS.map((it) => (
+                    <div key={it.key} className="rounded-lg border border-white/10 bg-black/40 p-4">
+                      <p className="text-xs text-zinc-500">{it.label}</p>
+                      <p className="mt-2 text-2xl font-black text-white">{stats[it.key] ?? 0}</p>
                     </div>
                   ))}
                 </div>
               </div>
             </div>
           ) : (
-            <p className="mt-5 text-sm text-slate-400">
-              Statistics are not available for this scan.
-            </p>
+            <p className="mt-5 text-sm text-zinc-500">Is scan ki statistics available nahi hain.</p>
           )}
         </div>
       )}
     </div>
   );
 }
-
-export default Scans;
